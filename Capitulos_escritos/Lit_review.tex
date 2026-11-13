@@ -1134,7 +1134,7 @@ The feature vector $\mathbf{y}$ is then used as the target output of a SVR model
         & \xi_k, \xi_k^* \geq 0
     \end{aligned}
 \end{equation}
-where $C$ is the regularization parameter, $\varepsilon$ is the maximum permited regression error, and $\xi_k$ and $\xi_k^*$ are relaxed variables. Solving the dual problem with a radial basis function (RBF) kernel results in the normalization function:
+where $C$ is the regularization parameter, $\varepsilon$ is the maximum permitted regression error, and $\xi_k$ and $\xi_k^*$ are relaxed variables. Solving the dual problem with a radial basis function (RBF) kernel results in the normalization function:
 \begin{equation}
     f(s) = \sum_{k=1}^{n} (\alpha_k - \alpha_k^*) \exp\left(-\gamma (s_k - s)^2\right) + b
 \end{equation}
@@ -1148,7 +1148,7 @@ where $\alpha_k$ and $\alpha_k^*$ are Lagrange multipliers and $\gamma$ is the w
     \item Divide any new signal $x(t)$ by the trained function $f^*(s)$, evaluated at its measured speed, to obtain the normalized signal $\hat{x}(t)$.
 \end{enumerate}
 
-The authors tested this method in 2 different case studies: a bearing test rig from the Taiyuan University of Technology, and the same bearing dataset from the University of Ottawa used by Rao et al. \cite{RAO2024111751}. Only the results for the Taiyuan dataset will be shown. In this experiment, the authors tested 6 different health states: healthy, inner race fault, outer race fault, outer race fault, rolling element fault, and combinations of two and three faults. The speed varied between 15 Hz and 35 Hz, and the measurements were sampled at 10 kHz, with a recording of 10 s per experiment. The authors used the healthy data to learn the normalization function, using a window length of 0.02 s and no overlap. The FSPC values obtained were 0.715 for the median, 0.618 for the RMS, 0.704 for the peak-to-peak value and $-0.001$ for the kurtosis, so the kurtosis was discarded and the other three features were combined into $\mathbf{y}$. Figure \ref{fig:Fang-Results-1} shows the learned normalization function, obtained via grid search with $\Lambda^* = \{C, \gamma, \varepsilon\} = \{1, 0.01, 10\}$. The authors highlight that, the model was able to capture the nonlinear relation between speedwith the and the amplitude modulation effect. They also argue that function captures local amplitude peaks around 16 Hz and 32 Hz, which they attribute to structural resonances.
+The authors tested this method in 2 different case studies: a bearing test rig from the Taiyuan University of Technology, and the same bearing dataset from the University of Ottawa used by Rao et al. \cite{RAO2024111751}. Only the results for the Taiyuan dataset will be shown. In this experiment, the authors tested 6 different health states: healthy, inner race fault, outer race fault, rolling element fault, and combinations of two and three faults. The speed varied between 15 Hz and 35 Hz, and the measurements were sampled at 10 kHz, with a recording of 10 s per experiment. The authors used the healthy data to learn the normalization function, using a window length of 0.02 s and no overlap. The FSPC values obtained were 0.715 for the median, 0.618 for the RMS, 0.704 for the peak-to-peak value and $-0.001$ for the kurtosis, so the kurtosis was discarded and the other three features were combined into $\mathbf{y}$. Figure \ref{fig:Fang-Results-1} shows the learned normalization function, obtained via grid search with $\Lambda^* = \{C, \gamma, \varepsilon\} = \{1, 0.01, 10\}$. The authors highlight that, the model was able to capture the nonlinear relation between speedwidth and the amplitude modulation effect. They also argue that function captures local amplitude peaks around 16 Hz and 32 Hz, which they attribute to structural resonances.
 
 The authors then compared the proposed method with three other methods. Figure \ref{fig:Fang-Results-2} shows the RMS of the healthy and faulty signals as a function of the speed for each of them. They argue that the method of Schmidt and Heyns (Figure \ref{fig:Fang-Results-2-b}) removes the amplitude modulation caused by the speed, but also removes fault information, resulting in a large overlap between the healthy and faulty RMS statistics. The method of Zhang et al. (Figure \ref{fig:Fang-Results-2-c}) also removes the effect of speed, while also preserving part of the fault information, but some overlap between the two classes remains. The method of Wei et al. (Figure \ref{fig:Fang-Results-2}(d)) preserves the distinction between healthy and faulty signals, but it overestimates the effect of speed, with it changing the behavior of the signals. With the proposed method (Figure \ref{fig:Fang-Results-2}(e)), the authors argue that the RMS of both the healthy and faulty signals became approximately constant with respect to the speed, while the faulty one remained clearly higher than the normal one. 
 
@@ -1213,6 +1213,100 @@ Finally, the authors used the normalized signals as input to train an AE model t
     \label{tab:Fang-Results}
 \end{table}
 
+In Araya Reyes et al. \cite{ArayaReyes2026}, the authors proposed a methodology to estimate the longitudinal level of a railway track using a single vertical accelerometer installed on the bogie of an in-service vehicle. The method was designed for conventional lines, where the train speed changes considerably along the route due to station stops, mixed traffic and operational restrictions. The authors argue that, since the bogie acceleration levels are strongly dependent on the vehicle speed, the statistical measures of acceleration used in previous works of the same research group, which were developed for high-speed lines with approximately constant speed, are not suitable for this scenario. Instead of directly normalizing the amplitude of the acceleration signal, they proposed to use a quantity that is less sensitive to speed: the vertical displacement of the bogie, obtained by double integration of the measured acceleration. They also point out a second limitation of the single-sensor setup, namely that the bogie wheelbase acts as a geometric filter, attenuating the response of the bogie to irregularities of certain wavelengths.
+
+To support this choice, the authors modeled the vehicle with a 6 degrees of freedom multibody model, including the bounce and pitch motions of the car body and of the front and rear bogies, with the primary and secondary suspensions modeled as Maxwell elements. With this model, they computed the Frequency Response Functions (FRFs) between the track irregularity and the vertical acceleration and displacement at the center of the front bogie, where the sensor is installed, for speeds between 100 and 300 km/h. The results are shown in Figure \ref{fig:ArayaReyes-FRF}, as a function of the wavelength $\lambda$ of the irregularity. The FRF of the acceleration changes considerably with the speed, especially for wavelengths longer than 6 m, while the FRF of the displacement is much less affected. Both FRFs go to zero for wavelengths $\lambda = 2l/n$, where $l$ is the bogie wheelbase (3 m in this case) and $n$ is a positive odd integer, which means that irregularities with wavelengths close to 6 m cannot be observed by the sensor. The analysis was restricted to the D1 wavelength range (3--25 m) defined by the European standard EN 13848-1, which is the range most related to running safety.
+
+The railway line is divided into sections of 100 m, using a geo-localization algorithm based on GNSS and odometry data. For each section, the Fast Fourier Transform (FFT) of the vertical acceleration is computed, and the double integration is performed in the frequency domain, which corresponds to dividing each spectral component $A_k$ by $-(2\pi f_k)^2$ to obtain the displacement components $Z_k$. Only the components within the D1 range are kept. Since the frequency and the wavelength are related by $f = v/\lambda$, the limits of this band depend on the mean speed $\bar{v}$ of the train in the section, i.e. $\bar{v}/25 \leq f_k \leq \bar{v}/3$. The standard deviation of the vertical displacement is then computed as:
+\begin{equation}
+    s_{\text{VD}} = \sqrt{\sum_{k} \frac{1}{2} |Z_k|^2}
+\end{equation}
+where $Z_k$ are the components of the single-sided spectrum of the displacement. The peak longitudinal level between the two rails in the section is then estimated with a linear regression model:
+\begin{equation}
+    L_{\max,\text{VD}} = \alpha_1 + \alpha_2 \cdot s_{\text{VD}}
+\end{equation}
+where $\alpha_1$ and $\alpha_2$ are fitted using the peak longitudinal level $L_{\max}$ measured by a Track Recording Vehicle (TRV) at the same sections.
+
+To compensate for the filtering effect of the bogie, the authors proposed a weighting function based on the FRF of the displacement. Since the displacement FRF still shows some dependence on the speed, especially for wavelengths shorter than 7 m, they used the mean FRF over the simulated speeds:
+\begin{equation}
+    \bar{Z}(\lambda) = \frac{1}{N_V} \sum_{V \in V_{\text{train}}} Z_V(\lambda)
+\end{equation}
+where $Z_V(\lambda)$ is the FRF at speed $V$, $V_{\text{train}} = \{100, 150, 200, 250, 300\}$ km/h and $N_V$ is the number of speeds considered. The weighting function is given by the reciprocal of the mean FRF. To avoid the asymptotic behavior around 6 m, it is only applied for wavelengths longer than 7 m, and a unitary weight is used for the shorter ones:
+\begin{equation}
+    W(\lambda) =
+    \begin{cases}
+        1/\bar{Z}(\lambda), & \lambda > 7 \text{ m} \\
+        1, & \text{otherwise}
+    \end{cases}
+\end{equation}
+The authors acknowledge that this choice is arbitrary, but justify it with the spectrogram of the longitudinal level measured by the TRV, which shows very small contributions of wavelengths shorter than 6 m along the studied line. The weight of each frequency component is obtained by evaluating $W(\lambda)$ at the wavelength corresponding to that frequency, again using the mean speed in the section, assuming that the speed variation inside each section is negligible:
+\begin{equation}
+    w_k = W\left(\lambda_k = \frac{\bar{v}}{f_k}\right), \quad |Z_{k,\text{corr}}| = w_k |Z_{k,\text{D1}}|
+\end{equation}
+where $Z_{k,\text{D1}}$ are the displacement components within the D1 range. The corrected standard deviation $s_{\text{VD+WF}}$ is computed in the same way as $s_{\text{VD}}$, but using $Z_{k,\text{corr}}$, and is used as regressor in a new linear model:
+\begin{equation}
+    L_{\max,\text{VD+WF}} = \beta_1 + \beta_2 \cdot s_{\text{VD+WF}}
+\end{equation}
+
+Finally, the authors argue that the acceleration levels measured by the vehicle depend not only on the magnitude of the defect, but also on its nature. An isolated defect and a distributed defect, i.e. a series of successive defects inside the same 100 m section, with the same peak value would result in different vibration levels. To account for this, they included as a second regressor the crest factor $C_L$, defined as the ratio between the peak and the RMS value of the longitudinal level measured by the TRV:
+\begin{equation}
+    L_{\max,\text{VD+WF+CF}} = \gamma_1 + \gamma_2 \cdot s_{\text{VD+WF}} + \gamma_3 \cdot C_L
+\end{equation}
+Since the TRV runs are much less frequent than those of the commercial vehicle, the authors propose that $s_{\text{VD+WF}}$ is computed daily, while $C_L$ is updated after each TRV run, every 2 to 4 weeks, and kept constant in between, as previous works showed that it evolves slowly. The authors recognize that, with this data fusion, the system is no longer based only on data from the commercial vehicle, but argue that priority was given to the accuracy of the estimation. The full procedure is then:
+\begin{enumerate}
+    \item Collect the bogie vertical acceleration and the position and speed of the in-service vehicle, together with the longitudinal level measured by the TRV over the same period;
+    \item Divide the line into sections of 100 m and compute the FFT of the acceleration in each section;
+    \item Double integrate the acceleration in the frequency domain and keep only the components within the D1 range, using the mean speed of the section;
+    \item Correct each displacement component with the weighting function $W(\lambda)$, evaluated at $\lambda_k = \bar{v}/f_k$;
+    \item Compute the standard deviation of the corrected displacement, $s_{\text{VD+WF}}$, and the crest factor $C_L$ of the longitudinal level from the most recent TRV run;
+    \item Fit the multiple regression model with the peak longitudinal level $L_{\max}$ measured by the TRV as target;
+    \item Use the fitted model to estimate the peak longitudinal level of each section from new acceleration measurements.
+\end{enumerate}
+
+The authors tested the methodology with data from 25 TRV runs recorded during 24 months along an Italian railway line 180 km long, of which 17 runs were used to train the regression models. Since the system was not yet installed on a commercial vehicle, the accelerations were measured on the TRV itself, an out-of-service high-speed train, using a monoaxial MEMS accelerometer sampled at 1000 Hz and mounted close to the center of the bogie. A minimum speed of 60 km/h was set for the estimation, since at lower speeds the excitation is reduced and the signal-to-noise ratio is poor. Although the method was designed for conventional lines, the line studied is a high-speed line, but the authors report a significant variation of the speed between runs. The regression models obtained coefficients of determination of $R^2 = 0.70$ using $s_{\text{VD}}$, $R^2 = 0.73$ using $s_{\text{VD+WF}}$ and $R^2 = 0.89$ when including $C_L$. The authors highlight that the first value is comparable to the $R^2 = 0.72$ obtained in their previous work with the standard deviation of the acceleration on a high-speed line at constant speed, and the last one is the same obtained in a previous work for high-speed lines.
+
+Figure \ref{fig:ArayaReyes-Section} shows the results for a single 100 m section, where the defect did not change significantly during the monitoring period. For comparison, the authors also estimated the peak longitudinal level with a similar regression model, but using the standard deviation of the acceleration $s_{\text{VA}}$ as regressor. They argue that the estimations based on the acceleration follow the variation of the train speed between runs (Figure \ref{fig:ArayaReyes-Section}(b)), while the estimations based on the displacement follow the measured values more closely. However, the displacement-based estimations still underestimate the defect, which the authors attribute to the filtering effect of the bogie. After applying the weighting function, the estimation error became generally smaller than 1 mm.
+
+Finally, the authors compared the percentage error of the estimations obtained with each step of the methodology over the whole line, grouping the sections into 1 mm intervals of $L_{\max}$. The results for the 9--10 mm interval, which includes a typical alert threshold of 10 mm, are shown in Table \ref{tab:ArayaReyes-Results}. The largest error reduction comes from the use of the displacement instead of the acceleration, from 34.8\% to 23.1\%, which the authors consider to confirm that the double integration effectively handles the effect of the speed. They also argue that this effect could be even larger on conventional lines, where the speed variations are more frequent. The weighting function only slightly reduced the error, which the authors attribute to the defects of the studied line being mostly in the 9--12 m range, where the weighting function is close to 1. The inclusion of the crest factor reduced the error to 14.7\%.
+
+\begin{figure}[H]
+    \begin{subfigure}{0.45\textwidth}
+        \includegraphics[width=8cm]{Cap2_LitReview/Signal_normalization/ArayaReyes/FRF_acceleration.png}
+        \caption{}
+        \label{fig:ArayaReyes-FRF-a}
+    \end{subfigure}
+    \hspace{0.5cm}
+    \begin{subfigure}{0.45\textwidth}
+        \includegraphics[width=8cm]{Cap2_LitReview/Signal_normalization/ArayaReyes/FRF_displacement.png}
+        \caption{}
+        \label{fig:ArayaReyes-FRF-b}
+    \end{subfigure}
+    \caption{FRFs between the track longitudinal level and the response at the center of the front bogie, as a function of the wavelength of the irregularity, for speeds between 100 and 300 km/h: \textbf{(a)} vertical acceleration and \textbf{(b)} vertical displacement \cite{ArayaReyes2026}.}
+    \label{fig:ArayaReyes-FRF}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=12cm]{Cap2_LitReview/Signal_normalization/ArayaReyes/Section_results.png}
+    \caption{\textbf{(a)} Peak longitudinal level of a 100 m section measured by the TRV and estimated with the regression models based on the standard deviation of the bogie vertical acceleration (VA) and displacement (VD), and \textbf{(b)} mean train speed in each run \cite{ArayaReyes2026}.}
+    \label{fig:ArayaReyes-Section}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lc}
+        \hline
+        Method & Error (\%) \\
+        \hline
+        Acceleration (VA) & 34.8 \\
+        Displacement (VD) & 23.1 \\
+        Displacement with weighting function (VD+WF) & 21.6 \\
+        Displacement with weighting function and crest factor (VD+WF+CF) & 14.7 \\
+        \hline
+    \end{tabular}
+    \caption{Percentage error of the estimated peak longitudinal level for each step of the methodology, for sections with $L_{\max}$ between 9 and 10 mm, considering all data recorded along the 180 km line \cite{ArayaReyes2026}.}
+    \label{tab:ArayaReyes-Results}
+\end{table}
 
 \section{Assessing Track Irregularities from Acceleration Data} \label{sec-track-quality-accel}
 
