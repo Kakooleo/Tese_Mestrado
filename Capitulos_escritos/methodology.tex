@@ -4,15 +4,345 @@ This chapter describes the methodology used in this work. It is organized as fol
 
 \section{Defining the Problem} \label{sec-defining-problem}
 
-In this dissertation, the main objective is to develop a unsupervised machine learning model that can reconstruct track irregularities from acceleration data. The reconstructed profiles can be then compared to the standard limits to support maintenance planning, or, in the case of an off limits irregularity, a defect can be identified and repaired before it causes an issue. 
+The main objective of this dissertation is to develop a normalization method that removes the effects of wagon speed and mass on the acceleration signals measured onboard a heavy-haul freight wagon. The normalized signals are subsequently used to assess whether the proposed normalization method improves the accuracy of track irregularity estimation by a machine learning model.
 
-Figure \ref{fig:flowchart} shows a flowchart of the step-by-step methodology that will be used to achieve this goal. 
+\textcolor{red}{This section defines the problem. It is divided into 5 parts:Section~\ref{sec-problem-setting} introduces the notation and the relation between irregularity and measured signals. Section~\ref{sec-problem-normalization} defines normalization as an invariance property of this operator. The two hypotheses on which the proposed method relies are then stated: the existence of an equivalent linear transfer function (Section~\ref{sec-problem-linear}) and the separability of the velocity and mass effects (Section~\ref{sec-problem-separability}). Each hypothesis is accompanied by the quantity used to test it with data. Section~\ref{sec-problem-estimation} discusses the estimation of these quantities from a finite dataset, Section~\ref{sec-problem-statement} states the problems solved in this work, and Section~\ref{sec-problem-assumptions} summarizes the assumptions.}
 
-To acquire data, a multibody simulation will be set up in the software SIMPACK with the support of the dynamic simulation team, as the implementation details of the model are not the focus of this thesis. The simulation model will first be validated using real data from a section of track geometry measured by the TCG and the corresponding acceleration measurements collected by the IRV. The simulated wagon will replicate the IRV sensor configuration, described in detail in Pires et al. \cite{PIRES2024107191}, measuring the vertical acceleration on the side frames, the displacement of the secondary suspension, and the triaxial carbody acceleration. Once validated, the simulation will be used to generate a dataset containing sensor data for different track irregularities, velocities, and wagon masses. This search space will be explained in more detail in Section \ref{sec-vel-effect-measurement}.
+%==============================================================================
+\subsection{Setting and Measurement Model} \label{sec-problem-setting}
 
-With this dataset, a study will be conducted to analyze the effect of the wagon mass and velocity on the acceleration measurements. The goal is to understand how these parameters affect the data and develop a correction method, using similar approaches described in Sections \ref{sec-vel-effect-measurement} and \ref{sec-mass-effect-measurement}, to correct the acceleration data.
+Let $\chi \in [0, L]$ denote the distance along a track section of length $L$, and let $r(\chi)$ be the track irregularity of that section. Following Section~\ref{sec-irregularity-random}, the irregularity is modeled as a realization of a stationary, zero-mean random process with one-sided power spectral density (PSD) $G_{rr}(\Omega)$, where $\Omega = 2\pi/\lambda$ is the spatial angular frequency (wavenumber) associated with the wavelength $\lambda$. Different realizations, denoted $r(\chi; \xi)$, share the same PSD and differ in their random phases, which are determined by the seed $\xi$ of the generator. The irregularity is a property of the track alone and does not depend on the vehicle that traverses it.
 
-The corrected acceleration data will then be used to train a machine learning model for reconstructing track irregularities. Model performance will be evaluated using real-world data. Finally, a threshold will be defined on the reconstructed profiles to determine when maintenance is required, enabling condition-based planning based solely on acceleration measurements.
+The operating condition of the wagon during a passage is
+\begin{equation}
+    \boldsymbol{\theta} = (v, m) \in \Theta = [v_{\min}, v_{\max}] \times [m_{\min}, m_{\max}],
+    \label{eq-operating-condition}
+\end{equation}
+where $v$ is the forward velocity and $m$ is the total mass of the wagon, from the empty to the fully loaded condition. The vehicle itself (suspension stiffness and damping, geometry, wheel profiles, and sensor positions) is described by a set of parameters $\boldsymbol{\psi}$, which are constant for a given wagon in nominal condition and are therefore omitted from the notation.
+
+The on-board system records the signals of several sensor channels which, following the IRV configuration \cite{PIRES2024107191}, comprise the vertical accelerations on the side frames, the displacement of the secondary suspension, and the triaxial carbody acceleration. For clarity, the formulation is presented for a single channel, denoted $a(t)$ and referred to as the acceleration signal, excited by a single irregularity component $r$, such as the vertical profile of the rail under the sensor. It applies to each channel separately.
+
+The signal is measured in time, whereas the irregularity is defined in space. The two domains are related by the position of the wagon, $\chi(t) = \int_0^t v(\tau)\, d\tau$, obtained from odometry or GPS, and the signal is resampled to the spatial domain,
+\begin{equation}
+    \tilde{a}(\chi) = a\big(t(\chi)\big),
+    \label{eq-spatial-resampling}
+\end{equation}
+where $t(\chi)$ is the inverse of $\chi(t)$. This step is exact and removes the purely kinematic part of the velocity effect, that is, the conversion of a spatial wavelength $\lambda$ into a temporal frequency $v/\lambda$. It does not remove the effect of velocity on the dynamic response of the wagon.
+
+With this, the measurement process of a passage at condition $\boldsymbol{\theta}$ is written as
+\begin{equation}
+    \tilde{a}_{\boldsymbol{\theta}}(\chi) = \mathcal{M}_{\boldsymbol{\theta}}\big[r\big](\chi) + \varepsilon(\chi),
+    \label{eq-forward-model}
+\end{equation}
+where $\mathcal{M}_{\boldsymbol{\theta}}$ is the \emph{forward operator} that maps the irregularity to the resampled signal, and $\varepsilon$ is the measurement noise, assumed uncorrelated with $r$. The operator $\mathcal{M}_{\boldsymbol{\theta}}$ is unknown and, in general, nonlinear: the bogies of freight wagons use friction damping, whose force depends on the load and on the amplitude of motion. In this work it is represented by the multibody model described in Section~\ref{sec-data-generation}, which provides samples of $\tilde{a}_{\boldsymbol{\theta}}$ for known $r$ and $\boldsymbol{\theta}$, but no closed-form expression for $\mathcal{M}_{\boldsymbol{\theta}}$.
+
+The subscript in $\mathcal{M}_{\boldsymbol{\theta}}$ is the core of the problem. Two passages over the same track, $r$, at different operating conditions, $\boldsymbol{\theta}_1 \neq \boldsymbol{\theta}_2$, produce different signals, $\tilde{a}_{\boldsymbol{\theta}_1} \neq \tilde{a}_{\boldsymbol{\theta}_2}$, although the quantity of interest is the same.
+
+\paragraph{Spectral quantities.}
+For a signal $x(\chi)$ defined on $[0, L]$, let $\hat{x}(\Omega) = \int_0^L x(\chi)\, e^{-i\Omega\chi}\, d\chi$ be its spatial Fourier transform. The one-sided cross-spectral density between two signals $x$ and $y$ is \cite{bendat2010random}
+\begin{equation}
+    G_{xy}(\Omega) = \lim_{L \to \infty} \frac{2}{L}\, \mathbb{E}\big[ \hat{x}^*(\Omega)\, \hat{y}(\Omega) \big], \qquad \Omega > 0,
+    \label{eq-csd}
+\end{equation}
+where $^*$ denotes the complex conjugate and $\mathbb{E}$ the expectation over realizations of the irregularity and of the noise. The auto-spectral density (PSD) is $G_{xx}$, which is real and non-negative.
+
+%==============================================================================
+\subsection{Normalization as an Invariance Problem} \label{sec-problem-normalization}
+
+Let $\boldsymbol{\theta}_0 = (v_0, m_0) \in \Theta$ be a fixed reference operating condition. The goal of normalization is to map the signal measured at any condition to the signal that would have been measured over the same track at the reference condition. Formally, a normalization operator $\mathcal{N}$ must satisfy
+\begin{equation}
+    \boxed{\;
+    \mathcal{N}\big( \mathcal{M}_{\boldsymbol{\theta}}[r],\, \boldsymbol{\theta} \big) = \mathcal{M}_{\boldsymbol{\theta}_0}[r]
+    \qquad \forall\, r,\ \forall\, \boldsymbol{\theta} \in \Theta.
+    \;}
+    \label{eq-normalization-invariance}
+\end{equation}
+Equation~\eqref{eq-normalization-invariance} states that, after normalization, every passage over the same track produces the same signal, regardless of velocity and mass; equivalently, the normalized signal depends on the track only. This definition requires neither knowledge of $\mathcal{M}_{\boldsymbol{\theta}}$ nor linearity: it is the property that any correction method should have. For a nonlinear operator, it can in general only be satisfied approximately, and the quality of an approximate normalization is measured by the cost function defined in Section~\ref{sec-problem-statement}.
+
+To build $\mathcal{N}$ in practice, the structure of $\mathcal{M}_{\boldsymbol{\theta}}$ is restricted by two hypotheses, presented next. Both are tested with the simulated data before being used.
+
+%==============================================================================
+\subsection{Hypothesis 1: Equivalent Linear Transfer Function} \label{sec-problem-linear}
+
+\paragraph{Definition.}
+For each operating condition, the \emph{equivalent linear transfer function} of the wagon is defined as the linear operator that best predicts the signal from the irregularity, in the mean-square sense:
+\begin{equation}
+    H(\Omega; \boldsymbol{\theta}) = \arg\min_{H}\ \mathbb{E}\Big[ \big| \hat{\tilde{a}}_{\boldsymbol{\theta}}(\Omega) - H\, \hat{r}(\Omega) \big|^2 \Big]
+    = \frac{G_{r a_{\boldsymbol{\theta}}}(\Omega)}{G_{rr}(\Omega)},
+    \label{eq-equivalent-linear}
+\end{equation}
+where the second equality follows from setting the derivative of the expectation with respect to $H^*$ to zero \cite{bendat2010random}. The function $H$ is not assumed to be known; it is defined by Equation~\eqref{eq-equivalent-linear} and always exists, even for a nonlinear wagon, as long as $G_{rr}(\Omega) > 0$. What is not guaranteed is that it explains the signal well.
+
+To quantify this, the signal is decomposed into the linear prediction and a residual,
+\begin{equation}
+    \hat{\tilde{a}}_{\boldsymbol{\theta}}(\Omega) = H(\Omega; \boldsymbol{\theta})\, \hat{r}(\Omega) + \hat{d}_{\boldsymbol{\theta}}(\Omega),
+    \label{eq-linear-decomposition}
+\end{equation}
+where, by construction of Equation~\eqref{eq-equivalent-linear}, the residual $d_{\boldsymbol{\theta}}$ is uncorrelated with $r$. It contains the measurement noise and all the nonlinear contributions to the response. The PSD of the signal then splits into two parts,
+\begin{equation}
+    G_{aa}(\Omega; \boldsymbol{\theta}) = \big| H(\Omega; \boldsymbol{\theta}) \big|^2 G_{rr}(\Omega) + G_{dd}(\Omega; \boldsymbol{\theta}),
+    \label{eq-psd-decomposition}
+\end{equation}
+and the fraction explained by the linear part is the ordinary coherence function \cite{bendat2010random},
+\begin{equation}
+    \gamma^2(\Omega; \boldsymbol{\theta}) = \frac{\big| G_{r a_{\boldsymbol{\theta}}}(\Omega) \big|^2}{G_{rr}(\Omega)\, G_{aa}(\Omega; \boldsymbol{\theta})}
+    = 1 - \frac{G_{dd}(\Omega; \boldsymbol{\theta})}{G_{aa}(\Omega; \boldsymbol{\theta})} \in [0, 1].
+    \label{eq-coherence}
+\end{equation}
+A coherence close to one means that the wagon behaves linearly at that wavenumber and condition; a low coherence means that the residual, due to noise or nonlinearity, dominates. Both $H$ and $\gamma^2$ are computed from pairs of irregularity and signal, without any model of the wagon.
+
+\paragraph{Hypothesis 1.}
+There is a band of wavenumbers $\mathcal{B} = [\Omega_{\min}, \Omega_{\max}]$ in which the wagon response is well represented by its equivalent linear transfer function for every operating condition:
+\begin{equation}
+    \gamma^2(\Omega; \boldsymbol{\theta}) \geq \gamma^2_{\min}
+    \qquad \forall\, \Omega \in \mathcal{B},\ \forall\, \boldsymbol{\theta} \in \Theta,
+    \label{eq-hypothesis-linear}
+\end{equation}
+where $\gamma^2_{\min}$ is a threshold close to one. Within $\mathcal{B}$, Equation~\eqref{eq-linear-decomposition} reduces to $\hat{\tilde{a}}_{\boldsymbol{\theta}} \approx H(\Omega;\boldsymbol{\theta})\, \hat{r}$. The band $\mathcal{B}$ is not chosen in advance: it is determined from the data as the set of wavenumbers that satisfy Equation~\eqref{eq-hypothesis-linear}, intersected with the wavelength range of interest for track maintenance (e.g., the D1 range of \cite{EN13848-2}).
+
+For a nonlinear wagon, the equivalent linear transfer function depends on the statistics of the input, in particular on the amplitude of the irregularity. Since all the realizations used in this work share the same PSD, $H$ is well defined for the dataset, but it is valid for tracks of similar quality only.
+
+\paragraph{Normalization under Hypothesis 1.}
+Within $\mathcal{B}$, all the effect of the operating condition is contained in the ratio between the transfer function at any condition and at the reference one,
+\begin{equation}
+    C(\Omega; \boldsymbol{\theta}) = \frac{H(\Omega; \boldsymbol{\theta})}{H(\Omega; \boldsymbol{\theta}_0)},
+    \qquad C(\Omega; \boldsymbol{\theta}_0) = 1,
+    \label{eq-correction-function}
+\end{equation}
+called the \emph{correction function}, which exists wherever $H(\Omega; \boldsymbol{\theta}_0) \neq 0$. The normalization operator is then a linear filter,
+\begin{equation}
+    \begin{aligned}
+    \hat{\bar{a}}(\Omega) &= C^{-1}(\Omega; \boldsymbol{\theta})\, \hat{\tilde{a}}_{\boldsymbol{\theta}}(\Omega) \\
+    &= H(\Omega; \boldsymbol{\theta}_0)\, \hat{r}(\Omega) + C^{-1}(\Omega; \boldsymbol{\theta})\, \hat{d}_{\boldsymbol{\theta}}(\Omega),
+    \end{aligned}
+    \qquad \Omega \in \mathcal{B},
+    \label{eq-linear-normalization}
+\end{equation}
+where $\bar{a} = \mathcal{N}(\tilde{a}_{\boldsymbol{\theta}}, \boldsymbol{\theta})$ is the normalized signal,
+and which satisfies Equation~\eqref{eq-normalization-invariance} up to the residual term. The normalization error is therefore controlled by the coherence, and vanishes as $\gamma^2 \to 1$.
+
+\paragraph{Identification of the correction function.}
+The correction function can be identified from the signals in two ways, which differ in the information they require.
+
+\emph{(i) Magnitude from auto-spectra.} From Equations~\eqref{eq-psd-decomposition} and \eqref{eq-coherence}, $|H|^2 G_{rr} = \gamma^2 G_{aa}$, so that
+\begin{equation}
+    \big| C(\Omega; \boldsymbol{\theta}) \big|^2
+    = \frac{\gamma^2(\Omega; \boldsymbol{\theta})\, G_{aa}(\Omega; \boldsymbol{\theta})}{\gamma^2(\Omega; \boldsymbol{\theta}_0)\, G_{aa}(\Omega; \boldsymbol{\theta}_0)}
+    \;\approx\; \frac{G_{aa}(\Omega; \boldsymbol{\theta})}{G_{aa}(\Omega; \boldsymbol{\theta}_0)}
+    \quad \text{for } \gamma^2 \approx 1.
+    \label{eq-magnitude-identification}
+\end{equation}
+The PSD of the irregularity cancels in the ratio. The magnitude of the correction is therefore the same for every realization of the irregularity with the same PSD, and it can be identified from passages over \emph{different} track sections of the same quality.
+
+\emph{(ii) Complex correction from two passages over the same track.} Let $\tilde{a}_{\boldsymbol{\theta}}$ and $\tilde{a}_{\boldsymbol{\theta}_0}$ be two passages over the same realization $r$. If their residuals are uncorrelated, Equations~\eqref{eq-csd} and \eqref{eq-linear-decomposition} give $G_{a_{\boldsymbol{\theta}_0} a_{\boldsymbol{\theta}}} = H^*(\Omega;\boldsymbol{\theta}_0)\, H(\Omega;\boldsymbol{\theta})\, G_{rr}$, and therefore
+\begin{equation}
+    \frac{G_{a_{\boldsymbol{\theta}_0} a_{\boldsymbol{\theta}}}(\Omega)}{G_{a_{\boldsymbol{\theta}_0} a_{\boldsymbol{\theta}_0}}(\Omega)}
+    = \gamma^2(\Omega; \boldsymbol{\theta}_0)\, C(\Omega; \boldsymbol{\theta}).
+    \label{eq-complex-identification}
+\end{equation}
+This estimate requires no knowledge of the irregularity, only repeated passages over the same section, and its bias, the factor $\gamma^2(\Omega;\boldsymbol{\theta}_0)$, is negligible within $\mathcal{B}$. It recovers the phase of $C$ as well as its magnitude. This result is relevant for the application of the method to real wagons, for which the irregularity is generally unknown but the same track sections are traversed repeatedly under different operating conditions.
+
+The choice between a magnitude-only correction, which is a zero-phase filter obtained from Equation~\eqref{eq-magnitude-identification}, and a complex correction, obtained from Equation~\eqref{eq-complex-identification}, is discussed in Section~\ref{sec-normalization}.
+
+\paragraph{Fallback outside the linear band.}
+Where Equation~\eqref{eq-hypothesis-linear} does not hold, $H$ does not explain the signal and Equation~\eqref{eq-linear-normalization} is not valid. A magnitude correction can still be defined from second-order statistics alone,
+\begin{equation}
+    \big| \bar{C}(\Omega; \boldsymbol{\theta}) \big|^2 \equiv \frac{G_{aa}(\Omega; \boldsymbol{\theta})}{G_{aa}(\Omega; \boldsymbol{\theta}_0)},
+    \label{eq-fallback-correction}
+\end{equation}
+which exists for any system, linear or not. What linearity guarantees, and this definition does not, is that the ratio is the same for every realization of the irregularity. Its use outside $\mathcal{B}$ is therefore conditioned on its dispersion across realizations, which is measured with the dataset described in Section~\ref{sec-problem-estimation}.
+
+%==============================================================================
+\subsection{Hypothesis 2: Separability of the Velocity and Mass Effects} \label{sec-problem-separability}
+
+\paragraph{Hypothesis 2.}
+Within $\mathcal{B}$, the correction function factors into a term that depends only on velocity and a term that depends only on mass,
+\begin{equation}
+    \boxed{\;
+    C(\Omega; v, m) = V(\Omega; v)\, M(\Omega; m),
+    \qquad V(\Omega; v_0) = M(\Omega; m_0) = 1.
+    \;}
+    \label{eq-separability}
+\end{equation}
+The conditions at the reference point make the factorization unique: without them, $V$ could be multiplied and $M$ divided by any non-zero function of $\Omega$ without changing their product. Under Hypothesis 2, the signal model within $\mathcal{B}$ becomes
+\begin{equation}
+    \hat{\tilde{a}}_{\boldsymbol{\theta}}(\Omega) \approx V(\Omega; v)\, M(\Omega; m)\, H(\Omega; \boldsymbol{\theta}_0)\, \hat{r}(\Omega),
+    \label{eq-separable-model}
+\end{equation}
+and the normalization of Equation~\eqref{eq-linear-normalization} is obtained by dividing by the two factors in sequence.
+
+Hypothesis 2 is not an exact result. The single-degree-of-freedom model of Appendix~\ref{app-1dof-model} shows that the resonance of the carbody is excited at the wavenumber $\Omega_n = \omega_n(m)/v$, which couples velocity and mass. The same model shows, however, that the root mean square acceleration follows separate power laws in velocity and mass for a track with a power-law spectrum, which supports the hypothesis as an approximation. Its validity for the real wagon must be verified with data.
+
+\paragraph{Separability as a rank condition.}
+In the dataset, the operating condition is sampled on a grid of $n_v$ velocities and $n_m$ masses, $\Theta_{\mathrm{exp}} = \{v_1, \dots, v_{n_v}\} \times \{m_1, \dots, m_{n_m}\}$, which contains the reference condition $(v_{i_0}, m_{j_0}) = \boldsymbol{\theta}_0$. At each wavenumber, the values of the correction function form the matrix
+\begin{equation}
+    \mathbf{C}(\Omega) \in \mathbb{C}^{n_v \times n_m},
+    \qquad
+    \big[ \mathbf{C}(\Omega) \big]_{ij} = C(\Omega; v_i, m_j).
+    \label{eq-correction-matrix}
+\end{equation}
+Hypothesis 2 is equivalent to the condition
+\begin{equation}
+    \operatorname{rank} \mathbf{C}(\Omega) = 1 \qquad \forall\, \Omega \in \mathcal{B}.
+    \label{eq-rank-condition}
+\end{equation}
+Indeed, if Equation~\eqref{eq-separability} holds, $\mathbf{C} = \mathbf{V}\mathbf{M}^{\mathsf{T}}$, with $[\mathbf{V}]_i = V(\Omega; v_i)$ and $[\mathbf{M}]_j = M(\Omega; m_j)$, which has rank one. Conversely, if $\mathbf{C}$ has rank one, then $C_{ij} = u_i w_j$ for some vectors $\mathbf{u}$ and $\mathbf{w}$, and since $C_{i_0 j_0} = u_{i_0} w_{j_0} = 1$,
+\begin{equation}
+    C_{ij} = \big( u_i w_{j_0} \big) \big( u_{i_0} w_j \big) = C_{i j_0}\, C_{i_0 j},
+    \label{eq-rank-one-factors}
+\end{equation}
+so that $V(\Omega; v_i) = C(\Omega; v_i, m_0)$ and $M(\Omega; m_j) = C(\Omega; v_0, m_j)$ satisfy Equation~\eqref{eq-separability}.
+
+When $\mathbf{C}$ is estimated from data, it is never exactly of rank one. By the Eckart--Young theorem \cite{eckart1936approximation}, the best separable approximation in the Frobenius norm is given by the first term of the singular value decomposition, $\mathbf{C} \approx \sigma_1 \mathbf{u}_1 \mathbf{w}_1^{\mathsf{H}}$, where $\sigma_1 \geq \sigma_2 \geq \dots \geq 0$ are the singular values of $\mathbf{C}$ and $\mathbf{u}_1$, $\mathbf{w}_1$ the corresponding left and right singular vectors. The relative error of this approximation defines the \emph{separation error}
+\begin{equation}
+    e_{\mathrm{sep}}(\Omega) = \frac{\min_{\operatorname{rank}\mathbf{X} = 1} \big\| \mathbf{C}(\Omega) - \mathbf{X} \big\|_F^2}{\big\| \mathbf{C}(\Omega) \big\|_F^2}
+    = \frac{\sum_{k \geq 2} \sigma_k^2(\Omega)}{\sum_{k \geq 1} \sigma_k^2(\Omega)} \in [0, 1],
+    \label{eq-separation-error}
+\end{equation}
+which is zero if and only if Hypothesis 2 holds exactly at $\Omega$. Using all the entries of $\mathbf{C}$, rather than only its reference row and column as in Equation~\eqref{eq-rank-one-factors}, reduces the effect of estimation errors on the factors. The factors are recovered from the singular vectors and scaled by the condition $M(\Omega; m_0) = 1$.
+
+\paragraph{Statistical test with independent realizations.}
+The separation error measures how far the data are from separability, but not whether this distance is larger than the scatter expected from the estimation. To decide this, the dataset contains $n_\xi$ independent realizations of the irregularity, each traversed at every operating condition of the grid. Let $y_{ijs}(\Omega) = \ln \hat{G}_{aa}(\Omega; v_i, m_j, \xi_s)$ be the logarithm of the estimated PSD of the passage at $(v_i, m_j)$ over the realization $\xi_s$. Within $\mathcal{B}$, Equations~\eqref{eq-psd-decomposition} and \eqref{eq-correction-function} give $\ln G_{aa} \approx \ln |C|^2 + \ln |H(\Omega;\boldsymbol{\theta}_0)|^2 + \ln G_{rr}$, which, at each wavenumber, is written as the two-factor model with blocks \cite{montgomery2017design}
+\begin{equation}
+    y_{ijs} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \tau_s + e_{ijs},
+    \label{eq-anova-model}
+\end{equation}
+where $\mu$ is the overall mean, $\alpha_i$ and $\beta_j$ are the main effects of velocity and mass, $(\alpha\beta)_{ij}$ is their interaction, $\tau_s$ is the effect of the realization, treated as a block, and $e_{ijs}$ is the estimation error. The main effects and the interaction are subject to the usual zero-sum constraints. Under Hypothesis 2, $\ln |C|^2 = 2\ln|V| + 2\ln|M|$ is additive, so that
+\begin{equation}
+    \text{Hypothesis 2 (in magnitude)} \iff (\alpha\beta)_{ij} = 0 \quad \forall\, i, j,
+    \label{eq-anova-hypothesis}
+\end{equation}
+and the main effects give the factors up to the reference conditions, $2\ln|V(\Omega; v_i)| = \alpha_i - \alpha_{i_0}$ and $2\ln|M(\Omega; m_j)| = \beta_j - \beta_{j_0}$. The null hypothesis of Equation~\eqref{eq-anova-hypothesis} is tested with the statistic
+\begin{equation}
+    F(\Omega) = \frac{\mathrm{MS}_{\alpha\beta}(\Omega)}{\mathrm{MS}_{e}(\Omega)},
+    \label{eq-f-test}
+\end{equation}
+where $\mathrm{MS}_{\alpha\beta}$ and $\mathrm{MS}_e$ are the mean squares of the interaction and of the error, which under the null hypothesis follows an $F$ distribution with $(n_v - 1)(n_m - 1)$ and $(n_v n_m - 1)(n_\xi - 1)$ degrees of freedom. The logarithm is used because the variance of the logarithm of a spectral estimate averaged over $n_d$ independent segments is approximately $\psi_1(n_d)$, where $\psi_1$ is the trigamma function, independently of the level of the spectrum \cite{bendat2010random}. This satisfies the constant-variance assumption of the test. The interaction is thus compared with the variability between realizations of the track, which is the natural scale of the problem: an interaction smaller than this variability has no practical effect on the normalization.
+
+If Hypothesis 2 is rejected in part of $\mathcal{B}$, the joint correction function $C(\Omega; v, m)$ of Equation~\eqref{eq-correction-function} is used in that part, and the rest of the formulation is unchanged.
+
+%==============================================================================
+\subsection{Estimation from a Finite Dataset} \label{sec-problem-estimation}
+
+All the quantities above are expectations over realizations of the irregularity, and are estimated from a finite dataset of simulated passages,
+\begin{equation}
+    \mathcal{D} = \Big\{ \big( \tilde{a}_{\boldsymbol{\theta}, s},\, \boldsymbol{\theta},\, r_s \big) \ :\ \boldsymbol{\theta} \in \Theta_{\mathrm{exp}},\ s = 1, \dots, n_\xi \Big\},
+    \label{eq-dataset}
+\end{equation}
+in which $r_s = r(\cdot\,; \xi_s)$ is the realization generated with seed $\xi_s$, and $\tilde{a}_{\boldsymbol{\theta}, s}$ is the resampled signal of the passage over it at condition $\boldsymbol{\theta}$. In this work, $n_v = 10$ velocities between $20$ and $65$~km/h in steps of $5$~km/h, $n_m = 3$ masses (empty, half-loaded, and fully loaded wagon), and $n_\xi = 5$ realizations are used, giving $150$ passages. Because each realization is traversed at every operating condition, the dataset provides, for each track, passages that differ only by the operating condition. The generation of $\mathcal{D}$ is described in Section~\ref{sec-data-generation}.
+
+The spectral densities are estimated by Welch's method, averaging over $n_d$ segments of each signal and over the realizations. The normalized random errors of the main estimates are, approximately \cite{bendat2010random},
+\begin{equation}
+    \epsilon\big[ \hat{G}_{aa} \big] = \frac{1}{\sqrt{n_d}},
+    \qquad
+    \epsilon\big[ |\hat{H}| \big] \approx \frac{\sqrt{1 - \gamma^2}}{|\gamma| \sqrt{2 n_d}},
+    \label{eq-random-errors}
+\end{equation}
+and, since the correction function is the ratio of two transfer functions estimated from independent passages, $\epsilon[|\hat{C}|]^2 \approx \epsilon[|\hat{H}(\cdot;\boldsymbol{\theta})|]^2 + \epsilon[|\hat{H}(\cdot;\boldsymbol{\theta}_0)|]^2$. Equation~\eqref{eq-random-errors} shows that the uncertainty of the correction grows as the coherence decreases, which is a second reason, besides the validity of the linear model, to restrict the correction to the band $\mathcal{B}$. These errors provide confidence bands for the estimated factors $\hat{V}$ and $\hat{M}$.
+
+The factors are known only at the points of the grid. To apply the correction at an arbitrary operating condition, they are extended to the whole of $\Theta$ by a family of functions $V(\Omega; v; \boldsymbol{\beta}_V)$ and $M(\Omega; m; \boldsymbol{\beta}_M)$, with parameters $\boldsymbol{\beta}_V$ and $\boldsymbol{\beta}_M$ fitted to the grid values. The choice of these families, for instance a power law of the velocity in each band, is discussed in Section~\ref{sec-normalization}. With only three masses, the extension of $M$ between the grid points is less constrained than that of $V$, and is treated accordingly.
+
+%==============================================================================
+\subsection{Problem Statement} \label{sec-problem-statement}
+
+\paragraph{Problem 1: Normalization.}
+Find the factors $\hat{V}$ and $\hat{M}$ (or, where Hypothesis 2 is rejected, the joint correction $\hat{C}$) such that the normalization operator
+\begin{equation}
+    \hat{\bar{a}}(\Omega) = \hat{M}^{-1}(\Omega; m)\, \hat{V}^{-1}(\Omega; v)\, \hat{\tilde{a}}_{\boldsymbol{\theta}}(\Omega), \qquad \Omega \in \mathcal{B},
+    \label{eq-normalization-applied}
+\end{equation}
+minimizes the expected normalization error over the realizations of the irregularity and over the operating conditions,
+\begin{equation}
+    J(\mathcal{N}) = \mathbb{E}_{\xi}\, \mathbb{E}_{\boldsymbol{\theta}} \left[
+    \frac{\big\| \mathcal{B}\big( \mathcal{N}(\tilde{a}_{\boldsymbol{\theta}}, \boldsymbol{\theta}) - \tilde{a}_{\boldsymbol{\theta}_0} \big) \big\|^2}
+    {\big\| \mathcal{B}\, \tilde{a}_{\boldsymbol{\theta}_0} \big\|^2}
+    \right],
+    \label{eq-normalization-cost}
+\end{equation}
+where $\mathcal{B}$ also denotes the band-pass filter that retains the wavenumbers in $\mathcal{B}$, $\|\cdot\|$ is the $L^2$ norm over $[0, L]$, and both signals in the numerator correspond to the same realization. A perfect normalization, satisfying Equation~\eqref{eq-normalization-invariance}, gives $J = 0$, and no normalization gives the dispersion of the raw signals, which is the baseline for comparison.
+
+The expectation over $\xi$ in Equation~\eqref{eq-normalization-cost} means that the normalization must hold for \emph{new} realizations of the irregularity, not only for those used to build it. It is therefore estimated by leave-one-realization-out cross-validation: for each $s$, the normalization $\mathcal{N}^{(-s)}$ is built from the passages over the other $n_\xi - 1$ realizations, and evaluated on the passages over $r_s$,
+\begin{equation}
+    \hat{J} = \frac{1}{n_\xi} \sum_{s=1}^{n_\xi} \frac{1}{|\Theta_{\mathrm{exp}}|} \sum_{\boldsymbol{\theta} \in \Theta_{\mathrm{exp}}}
+    \frac{\big\| \mathcal{B}\big( \mathcal{N}^{(-s)}(\tilde{a}_{\boldsymbol{\theta}, s}, \boldsymbol{\theta}) - \tilde{a}_{\boldsymbol{\theta}_0, s} \big) \big\|^2}
+    {\big\| \mathcal{B}\, \tilde{a}_{\boldsymbol{\theta}_0, s} \big\|^2}.
+    \label{eq-normalization-cost-cv}
+\end{equation}
+The generalization over operating conditions that are not on the grid is evaluated in the same way, by removing velocities or masses from the construction of $\mathcal{N}$, as described in Section~\ref{sec-evaluation}.
+
+\paragraph{Problem 2: Reconstruction of the irregularity.}
+The second problem is to estimate the track irregularity from the acceleration signals, and to determine whether the normalization of Problem 1 improves this estimate. The reconstruction is performed by a deep learning model $\mathcal{G}_{\boldsymbol{\phi}}$, with parameters $\boldsymbol{\phi}$, that maps the signal of a track segment to the irregularity of the same segment,
+\begin{equation}
+    \hat{r}(\chi) = \mathcal{G}_{\boldsymbol{\phi}}\big( x \big)(\chi) \approx \mathcal{B}\, r(\chi),
+    \label{eq-reconstruction}
+\end{equation}
+where $x$ is the input signal. The model is not derived from a physical description of the wagon, as in model-based estimators such as the Kalman filter, which require the state-space equations of the vehicle; it learns the inverse relation directly from the data. Since the accelerations vanish as $\Omega \to 0$, long-wavelength irregularities produce vanishing signals, and the inverse problem is ill-posed outside a limited band. The reconstruction is therefore evaluated within $\mathcal{B}$ only.
+
+\paragraph{Two input configurations.}
+To isolate the effect of the normalization, the same model is trained with two different inputs:
+\begin{equation}
+    x^{\mathrm{raw}}_{\boldsymbol{\theta}, s} = \tilde{a}_{\boldsymbol{\theta}, s}
+    \qquad \text{and} \qquad
+    x^{\mathrm{norm}}_{\boldsymbol{\theta}, s} = \mathcal{N}\big( \tilde{a}_{\boldsymbol{\theta}, s}, \boldsymbol{\theta} \big),
+    \label{eq-input-configurations}
+\end{equation}
+that is, the signals resampled to the spatial domain only, and the same signals after normalization. Both configurations use the spatial resampling of Equation~\eqref{eq-spatial-resampling}, so that the comparison isolates the correction of the dynamic effects of velocity and mass, and not the conversion between time and space. For each configuration $c \in \{\mathrm{raw}, \mathrm{norm}\}$, the parameters are obtained by minimizing the reconstruction error over a training set $\mathcal{D}_{\mathrm{train}} \subset \mathcal{D}$,
+\begin{equation}
+    \boldsymbol{\phi}^{c} = \arg\min_{\boldsymbol{\phi}}\ \sum_{(\boldsymbol{\theta}, s) \in \mathcal{D}_{\mathrm{train}}}
+    \Big\| \mathcal{B}\Big( \mathcal{G}_{\boldsymbol{\phi}}\big( x^{c}_{\boldsymbol{\theta}, s} \big) - r_s \Big) \Big\|^2.
+    \label{eq-reconstruction-training}
+\end{equation}
+The architecture, the hyperparameters, the training procedure, and the data splits are identical for both configurations, so that any difference in performance is attributed to the input alone.
+
+\paragraph{Why the normalization is expected to help.}
+Under Hypothesis 1, the raw signal within $\mathcal{B}$ is $\hat{\tilde{a}}_{\boldsymbol{\theta}} = H(\Omega; \boldsymbol{\theta})\, \hat{r}$. The raw model must therefore learn a family of inverses, one for each operating condition, without being told which condition produced the signal. This makes the irregularity not identifiable from the raw signal alone. For any two conditions $\boldsymbol{\theta}_1$ and $\boldsymbol{\theta}_2$, the irregularity $r'$ defined by
+\begin{equation}
+    \hat{r}'(\Omega) = \frac{C(\Omega; \boldsymbol{\theta}_1)}{C(\Omega; \boldsymbol{\theta}_2)}\, \hat{r}(\Omega)
+    \label{eq-ambiguity}
+\end{equation}
+produces at $\boldsymbol{\theta}_2$ exactly the same signal that $r$ produces at $\boldsymbol{\theta}_1$, since $H(\Omega;\boldsymbol{\theta}_2)\,\hat{r}' = H(\Omega;\boldsymbol{\theta}_0)\, C(\Omega;\boldsymbol{\theta}_1)\, \hat{r} = H(\Omega;\boldsymbol{\theta}_1)\, \hat{r}$. Two different tracks thus give identical raw signals, and no model with the raw signal as input can distinguish them. The raw model can only resolve this ambiguity by inferring the operating condition from the signal itself, which is possible only to the extent that the statistics of the irregularity are known in advance. After normalization, in contrast, the input is $\hat{\bar{a}} = H(\Omega; \boldsymbol{\theta}_0)\, \hat{r}$ for every passage, the ambiguity of Equation~\eqref{eq-ambiguity} disappears, and the model needs to learn a single inverse, that of $H(\Omega; \boldsymbol{\theta}_0)$.
+
+In the dataset of this work, all realizations share the same PSD, so the level and shape of the signal spectrum carry information on the operating condition, and the raw model can partly infer it. This favors the raw configuration relative to a real track, whose quality varies along the line. The comparison is therefore conservative: an advantage of the normalized configuration on this dataset is expected to be larger on real tracks.
+
+\paragraph{Evaluation of the reconstruction.}
+For each test passage $k$, the reconstruction is evaluated within $\mathcal{B}$ by the relative error and by the correlation coefficient between the reconstructed and the true irregularity,
+\begin{equation}
+    e_k = \frac{\big\| \mathcal{B}( \hat{r}_k - r_k ) \big\|^2}{\big\| \mathcal{B}\, r_k \big\|^2},
+    \qquad
+    \rho_k = \frac{\big\langle \mathcal{B}\hat{r}_k,\, \mathcal{B} r_k \big\rangle}{\big\| \mathcal{B}\hat{r}_k \big\| \, \big\| \mathcal{B} r_k \big\|},
+    \label{eq-reconstruction-metrics}
+\end{equation}
+where $\langle \cdot, \cdot \rangle$ is the inner product of $L^2([0, L])$. The hypothesis of this work is that the normalization reduces the reconstruction error,
+\begin{equation}
+    \mathbb{E}\big[ e^{\mathrm{norm}} \big] < \mathbb{E}\big[ e^{\mathrm{raw}} \big].
+    \label{eq-reconstruction-hypothesis}
+\end{equation}
+Since both models are evaluated on the same test passages, the comparison is paired: the differences $\Delta_k = e^{\mathrm{raw}}_k - e^{\mathrm{norm}}_k$ are tested with the Wilcoxon signed-rank test \cite{montgomery2017design}, which does not assume normally distributed errors. A second indicator is the dependence of the error on the operating condition, measured by the dispersion of $e_k$ across $\Theta_{\mathrm{exp}}$. A successful normalization should make the error of the normalized model approximately independent of velocity and mass.
+
+Two evaluation scenarios are considered.
+\begin{enumerate}
+    \item \textbf{New track realizations.} The models are trained on the passages over $n_\xi - 1$ realizations, at all operating conditions, and tested on the passages over the remaining realization, in a leave-one-realization-out cross-validation. This scenario measures the generalization to new tracks under known operating conditions.
+    \item \textbf{New operating conditions.} The models are trained on a subset of operating conditions, $\Theta_{\mathrm{train}} \subset \Theta_{\mathrm{exp}}$, and tested on the remaining ones, $\Theta_{\mathrm{test}} = \Theta_{\mathrm{exp}} \setminus \Theta_{\mathrm{train}}$, such as velocities between those of the training set (interpolation), the highest velocities, or one of the masses (extrapolation). This is the scenario in which the normalization is expected to matter most: the raw model has never seen signals from $\Theta_{\mathrm{test}}$, whereas the normalized signals from these conditions lie in the same domain as the training data. To avoid leakage of information, the normalization operator used in this scenario is also built without the passages from $\Theta_{\mathrm{test}}$, using the extension of the factors described in Section~\ref{sec-problem-estimation}.
+\end{enumerate}
+In the first scenario, a model with sufficient capacity may learn the effect of the operating condition implicitly, and the difference between the configurations may be small. The second scenario tests whether the normalization transfers what is learned under some conditions to others, which is its main purpose in practice.
+
+%==============================================================================
+\subsection{Assumptions} \label{sec-problem-assumptions}
+
+The formulation above relies on the following assumptions.
+\begin{enumerate}
+    \item \textbf{Known operating condition.} The velocity and the mass are known for each passage: the velocity from GPS or odometry, and the mass from the static deflection of the secondary suspension.
+    \item \textbf{Nominal vehicle.} The vehicle parameters $\boldsymbol{\psi}$ are constant, so that differences between passages are due only to the track and to the operating condition.
+    \item \textbf{Stationary irregularity.} The irregularity is a realization of a stationary random process (Section~\ref{sec-irregularity-random}), and the velocity is approximately constant within each analysis segment, or the signal is resampled to the spatial domain by Equation~\eqref{eq-spatial-resampling}.
+    \item \textbf{Hypothesis 1.} The wagon response is represented by an equivalent linear transfer function within the band $\mathcal{B}$, as verified by Equation~\eqref{eq-hypothesis-linear}.
+    \item \textbf{Hypothesis 2.} Within $\mathcal{B}$, the effects of velocity and mass are separable, as verified by Equations~\eqref{eq-separation-error} and \eqref{eq-f-test}; otherwise, the joint correction is used.
+    \item \textbf{A single track quality.} All realizations share the same PSD. The normalization is therefore validated for new realizations of a track of the same quality, but not for tracks of different quality, for which the equivalent linear transfer function of a nonlinear wagon may differ.
+\end{enumerate}
+
+%==============================================================================
+\subsection{Methodology Overview} \label{sec-problem-methodology}
+
+Figure~\ref{fig:flowchart} shows a flowchart of the methodology used to solve the problems stated above. The dataset $\mathcal{D}$ of Equation~\eqref{eq-dataset} is generated with a multibody model of the wagon, validated against measured data (Section~\ref{sec-data-generation}). The signals are preprocessed and resampled to the spatial domain (Section~\ref{sec-preprocessing}). The transfer functions, the coherence, and the correction functions are estimated for each operating condition, and Hypotheses 1 and 2 are tested (Section~\ref{sec-characterization}). The normalization operator is then built (Section~\ref{sec-normalization}) and evaluated by Equation~\eqref{eq-normalization-cost-cv} (Section~\ref{sec-evaluation}). Finally, the reconstruction model is trained with the raw and with the normalized signals, and the two configurations are compared in both evaluation scenarios (Section~\ref{sec-reconstruction}).
 
 \begin{figure}[H]
     \centering
@@ -20,6 +350,27 @@ The corrected acceleration data will then be used to train a machine learning mo
     \caption{Flowchart of the proposed methodology.}
     \label{fig:flowchart}
 \end{figure}
+
+\begin{comment}
+    \section{Defining the Problem} \label{sec-defining-problem}
+    
+    In this dissertation, the main objective is to develop a unsupervised machine learning model that can reconstruct track irregularities from acceleration data. The reconstructed profiles can be then compared to the standard limits to support maintenance planning, or, in the case of an off limits irregularity, a defect can be identified and repaired before it causes an issue. 
+    
+    Figure \ref{fig:flowchart} shows a flowchart of the step-by-step methodology that will be used to achieve this goal. 
+    
+    To acquire data, a multibody simulation will be set up in the software SIMPACK with the support of the dynamic simulation team, as the implementation details of the model are not the focus of this thesis. The simulation model will first be validated using real data from a section of track geometry measured by the TCG and the corresponding acceleration measurements collected by the IRV. The simulated wagon will replicate the IRV sensor configuration, described in detail in Pires et al. \cite{PIRES2024107191}, measuring the vertical acceleration on the side frames, the displacement of the secondary suspension, and the triaxial carbody acceleration. Once validated, the simulation will be used to generate a dataset containing sensor data for different track irregularities, velocities, and wagon masses. This search space will be explained in more detail in Section \ref{sec-vel-effect-measurement}.
+    
+    With this dataset, a study will be conducted to analyze the effect of the wagon mass and velocity on the acceleration measurements. The goal is to understand how these parameters affect the data and develop a correction method, using similar approaches described in Sections \ref{sec-vel-effect-measurement} and \ref{sec-mass-effect-measurement}, to correct the acceleration data.
+    
+    The corrected acceleration data will then be used to train a machine learning model for reconstructing track irregularities. Model performance will be evaluated using real-world data. Finally, a threshold will be defined on the reconstructed profiles to determine when maintenance is required, enabling condition-based planning based solely on acceleration measurements.
+    
+    \begin{figure}[H]
+    \centering
+    \includegraphics[width=16cm]{Cap3_Methodology/Flowchart/Flowchart.png}
+    \caption{Flowchart of the proposed methodology.}
+    \label{fig:flowchart}
+\end{figure}
+\end{comment}
 
 \section{Search Space of the SIMPACK Simulation} \label{sec-vel-mass-correction}
 
