@@ -98,30 +98,111 @@ In each simulation, the wagon traverses a track section at constant velocity and
 
 \textcolor{red}{The remainder of this section is organized as follows. Section~\ref{sec-data-model} describes the multibody model of the wagon and the sensors whose signals are recorded. Section~\ref{sec-data-irregularity} describes the generation of the realizations of the track irregularity. Section~\ref{sec-data-matrix} presents the simulation matrix, with the values of velocity and mass, and Section~\ref{sec-data-outputs} describes the signals obtained from each simulation and their sampling.}
 
-\subsection{Multibody Model}
+\providecommand{\confirm}[1]{{\color{red}[\textbf{To confirm:} #1]}}
 
+\subsection{Multibody Model} \label{sec-data-model}
 
+The vehicle simulated in this work is a GDE-Ride Control with a three-piece bogie that is widely used in the Brazilian EFVM railway. The GDE wagon runs on meter gauge and has a loaded axle load of $27.5$~t, which gives a total mass of $110$~t for the four axles \cite{pacheco2024wear}. The multibody model of this wagon was developed in the software SIMPACK by Pacheco \cite{pacheco_thesis}, and has been validated and used in previous studies \cite{correa2023wear, pacheco2024wear, pacheco2023_TODO, pacheco2024_TODO}. In this thesis, only the most relevant part of the model will be presented, since the implementation details are not the focus of this work.  
 
-\begin{comment}
-    \section{Defining the Problem} \label{sec-defining-problem}
-    
-    In this dissertation, the main objective is to develop a unsupervised machine learning model that can reconstruct track irregularities from acceleration data. The reconstructed profiles can be then compared to the standard limits to support maintenance planning, or, in the case of an off limits irregularity, a defect can be identified and repaired before it causes an issue. 
-    
-    Figure \ref{fig:flowchart} shows a flowchart of the step-by-step methodology that will be used to achieve this goal. 
-    
-    To acquire data, a multibody simulation will be set up in the software SIMPACK with the support of the dynamic simulation team, as the implementation details of the model are not the focus of this thesis. The simulation model will first be validated using real data from a section of track geometry measured by the TCG and the corresponding acceleration measurements collected by the IRV. The simulated wagon will replicate the IRV sensor configuration, described in detail in Pires et al. \cite{PIRES2024107191}, measuring the vertical acceleration on the side frames, the displacement of the secondary suspension, and the triaxial carbody acceleration. Once validated, the simulation will be used to generate a dataset containing sensor data for different track irregularities, velocities, and wagon masses. This search space will be explained in more detail in Section \ref{sec-vel-effect-measurement}.
-    
-    With this dataset, a study will be conducted to analyze the effect of the wagon mass and velocity on the acceleration measurements. The goal is to understand how these parameters affect the data and develop a correction method, using similar approaches described in Sections \ref{sec-vel-effect-measurement} and \ref{sec-mass-effect-measurement}, to correct the acceleration data.
-    
-    The corrected acceleration data will then be used to train a machine learning model for reconstructing track irregularities. Model performance will be evaluated using real-world data. Finally, a threshold will be defined on the reconstructed profiles to determine when maintenance is required, enabling condition-based planning based solely on acceleration measurements.
-    
-    \begin{figure}[H]
+The model is composed of eleven rigid bodies: the carbody, the two bolsters, the four side frames, and the four wheelsets. Their masses are listed in Table~\ref{tab:multibody-masses}. Notice that the mass of the carbody does not include the mass of the freight, which is added to the carbody mass to represent the load state of the wagon. 
+
+\begin{table}[H]
     \centering
-    \includegraphics[width=16cm]{Cap3_Methodology/Flowchart/Flowchart.png}
-    \caption{Flowchart of the proposed methodology.}
-    \label{fig:flowchart}
+    \begin{tabular}{lcc}
+        \hline
+        Body & Quantity & Mass of each body [kg] \\
+        \hline
+        Carbody                & 1 & $102\,656.4$ \\
+        Bolster                & 2 & $450.0$ \\
+        Side frame             & 4 & $489.0$ \\
+        Wheelset               & 4 & $1\,121.9$ \\
+        \hline
+        Total                  &   & $110\,000.0$ \\
+        \hline
+    \end{tabular}
+    \caption{Masses of the bodies of the multibody model, for the fully loaded wagon \cite{pacheco_thesis}.}
+    \label{tab:multibody-masses}
+\end{table}
+
+In the model, each wheelset is connected to the pedestal of the side frame through a PAD, which forms the primary suspension. The pad is represented by three connection elements with linear stiffness and damping. The central element acts in the vertical direction, and the two lateral elements act in the longitudinal and lateral directions and in yaw \cite{pacheco_thesis}. Since the accelerometers of the side frames are mounted directly above this suspension (Section~\ref{sec-data-sensors}), the primary suspension is the element through which the motion of the wheelsets, excited by the track, reaches the sensors.
+
+The secondary suspension connects the side frames to the bolster. It is formed by a nest of coil springs, represented by a bushing element with stiffness and damping in the three translations and three rotations, and by friction wedges, which provide the damping of the suspension. The GDE-Ride Control bogie uses constant-contact wedges, which are pressed against the friction surfaces by a control spring. In the model, the dry friction between the wedges and their contact surfaces is represented by discrete contact elements, which compute the normal and tangential forces at the contact, with static and dynamic friction coefficients \cite{pacheco_thesis}. \confirm{that the normal force on the wedges in the model is given by the control spring only, so that the friction force does not scale with the carbody mass.}
+
+The carbody rests on the bolsters through the center plate and the side bearers. The centre plate is represented by four contact points, equally spaced at $90^\circ$, each with a bushing element and a dry friction element. The side bearers are represented by bushing elements with a nonlinear stiffness curve that includes a clearance, since the side bearers of this bogie are not of the constant-contact type: they only transmit force when the roll of the carbody closes the clearance \cite{pacheco_thesis}.
+
+The main parameters of the elements along the vertical load path, from the wheelsets to the carbody, are listed in Table~\ref{tab:multibody-parameters}. The complete set of parameters is given in \cite{pacheco_thesis}. The eleven rigid bodies rendered in SIMPACK are shown in Figure~\ref{fig:multibody-wagon}.  
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llc}
+        \hline
+        Element & Parameter & Value \\
+        \hline
+        Primary pad        & Vertical stiffness           & $65.6$~MN/m \\
+        & Vertical damping             & $1.75 \times 10^{5}$~N\,s/m \\
+        Secondary springs  & Vertical stiffness         & $9.52$~MN/m \\
+        Friction wedges              & Control spring force         & $3\,000$~N \\
+        & Static friction coefficient  & $0.6$ \\
+        & Dynamic friction coefficient & $0.5$ \\
+        Centre plate                 & Vertical stiffness           & $1.0 \times 10^{5}$~MN/m \\
+        Side bearers                 & Vertical stiffness           & $175.12$~MN/m \\
+        & Vertical damping             & $1.75 \times 10^{5}$~N\,s/m \\
+        \hline
+    \end{tabular}
+    \caption{Main parameters of the suspension elements of the Ride Control bogie along the vertical load path \cite{pacheco_thesis}.}
+    \label{tab:multibody-parameters}
+\end{table}
+\confirm{the parameter values used in the simulations of this dataset. Table~2 of \cite{pacheco_thesis} gives the values above, but the sensitivity study in the same work lists different nominal values for some of the same elements, e.g., a wedge friction coefficient of $0.4$ and a different secondary suspension stiffness.}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{Cap3_Methodology/DataGeneration/Multibody_model.png}
+    \caption{Multibody model of the GDE wagon with Ride Control bogies in SIMPACK. \cite{correa2023wear}}
+    \label{fig:multibody-wagon}
 \end{figure}
-\end{comment}
+
+Finally, the wheel profile is the Design 2 profile, based on the AAR-1B profile, and the rail profile is the TR68, with a rail inclination of 1:40. Both profiles are in new condition \cite{pacheco_thesis}. The wheel-rail contact forces are computed with the Discrete Elastic Contact (DEC) method available in SIMPACK, a semi-Hertzian method based on \cite{ayasse2005semihertzian}. In this method, the normal and tangential forces are computed from the actual shape of the contact area, which is discretized into strips, and the tangential forces are obtained with an approach similar to the FASTSIM algorithm \cite{simpack2022}. Since the normal contact is elastic, the normal force follows the dynamic load of the wheel, including its reduction under dynamic unloading. \confirm{that wheel lift (loss of contact) is allowed in the contact configuration used in the simulations.}
+
+It is important to note that the model is simplified and does not include all the complexities of a real-world scenario. The track is modeled as a rigid surface, and the effects of track irregularities are imposed directly at the wheel-rail contact. The model does not account for the deflection of the rails, sleepers, and ballast under the load of the wagon. Additionally, the wheel and rail profiles are assumed to be in new condition, and the effects of wear are not considered.
+
+\subsection{Sensors and Their Positions} \label{sec-data-sensors}
+
+The simulated wagon reproduces the instrumentation of the real IRV, a wagon equipped with sensors for the monitoring of the vehicle and of the track in regular operation. Figure~\ref{fig:irv-sensors} shows the sensors installed on the IRV and their positions.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{Cap3_Methodology/sensors/Sensors.jpeg}
+    \caption{Sensors of the Instrumented Railway Vehicle (IRV) and their positions on the wagon. Only the accelerometers and the load cells are reproduced in the simulations.}
+    \label{fig:irv-sensors}
+\end{figure}
+
+However, not all of the sensors of the IRV were utilized in the simulations. For this work, only the sensors that measure the dynamic response of the wagon were utilized. The sensors reproduced in the simulations are:
+\begin{itemize}
+    \item \textbf{Uniaxial accelerometers on the side frames.} Four uniaxial accelerometers, positioned on each side frame, that measure the vertical acceleration of the side frames. These accelerometers are positioned directly above the primary suspension and, therefore, are the most sensitive to the track irregularities. For this reason, they are the main focus of this work. Also, in the real IRV, they are most reliable source of acceleration data, in terms of data quality.
+    \item \textbf{Load cells on the secondary suspension.} Four load cells measure the deflection of the secondary suspension, that is, the relative vertical displacement between the bolster and the side frame. Besides its dynamic part, which responds to the track, this signal has a static part that depends on the load of the wagon.
+    \item \textbf{Triaxial accelerometer on the carbody.} One accelerometer on the carbody measures its acceleration in the longitudinal, lateral, and vertical directions. Since the carbody is separated from the track by both the primary and the secondary suspensions, this signal is the most filtered by the dynamics of the wagon.
+\end{itemize}
+
+The remaining sensors of the IRV are not reproduced. The GPS provides the position and the velocity of the wagon in operation. In the simulations, the velocity is imposed and the position of the wagon is known exactly. The pressure sensor of the brake pipe and the instrumented drawbar, which measures the coupler force, are related to braking and to the longitudinal dynamics of the train, which are not considered in this work.
+
+The simulated sensors, their positions, and the notation used for their signals are summarized in Table \ref{tab:sensors}. Each signal is identified by the bogie it is positioned on (A for the front bogie, B for the rear bogie), the side of the wagon (L for left or R for right), and by the quantity it measures (UA\_Z for the uniaxial accelerometers, SS\_Z for the load cells, and TR\_X, TR\_Y, TR\_Z for the triaxial accelerometer). For example, UA\_Z\_AL denotes the uniaxial accelerometer on the left side of the front bogie.
+
+\begin{table}[H]
+    \centering
+    \caption{Sensors reproduced in the simulations.}
+    \label{tab:sensors}
+    \small
+    \begin{tabular}{lllc}
+        \hline
+        Sensor & Position & Measured quantity & Signals \\
+        \hline
+        Uniaxial accelerometer & Side frames          & Vertical acceleration & UA\_Z\_$ij$ \\
+        Load cell              & Secondary suspension & Deflection            & SS\_Z\_$ij$ \\
+        Triaxial accelerometer & Carbody              & Acceleration          & TR\_$k$ \\
+        \hline
+        \multicolumn{4}{l}{\footnotesize $i \in \{\mathrm{A}, \mathrm{B}\}$: bogie; $j \in \{\mathrm{L}, \mathrm{R}\}$: side of the wagon; $k \in$ $\{$X, Y, Z$\}$: direction.} \\
+    \end{tabular}
+\end{table}
 
 \section{Search Space of the SIMPACK Simulation} \label{sec-vel-mass-correction}
 
