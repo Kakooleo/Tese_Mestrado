@@ -672,44 +672,41 @@ Railway track irregularities are deviations from the ideal track geometry that c
 
 Railway track irregularities are normally modeled as being random and, for this reason, are typically described by a PSD function, see Section \ref{sec-PSD}. Countries like USA, China, Britain and Germany adopted this approach to describe track irregularities \cite{PIRES2021107806,Berawi2013ImprovingRT}. The PSD function parameters were estimated from measured data and, therefore, represent the average irregularity observed in each respective railway network.
 
-FRA classifies tracks into nine categories based on their condition, assigning a PSD function to each category. Categories 1 to 6 are designed for ordinary tracks, while categories 7 to 9 are intended for high-speed tracks. Due to equipment limitations, the FRA standard can only describe irregularities with wavelengths between 1.524 and 304.8 m \cite{Berawi2013ImprovingRT}.
+FRA classifies tracks into nine categories based on their condition, assigning a PSD function to each category. Categories 1 to 6 are designed for ordinary tracks, while categories 7 to 9 are intended for high-speed tracks. Due to equipment limitations, the FRA standard can only describe irregularities with wavelengths between 1.524 and 304.8 m \cite{Berawi2013ImprovingRT,GARG198458}.
 
-The PSD formulas are given by Equations \ref{eq:FRA-vertical}, \ref{eq:FRA-lateral} and \ref{eq:FRA-gauge}:
+The PSD formulas are given by Equations \ref{eq:FRA-vertical} and \ref{eq:FRA-gauge}:
 
 \begin{equation}
-    S_{av}(\Omega) = \frac{k \cdot A_v \cdot \Omega_c^2}{\Omega^2 \cdot \left(\Omega^2 + \Omega_c^2\right)}
+    S_{av/al}(\Omega) = \frac{A_v \Omega_2^2 (\Omega^2 + \Omega_1^2)}{\Omega^4 \cdot \left(\Omega^2 + \Omega_2^2\right)}
     \label{eq:FRA-vertical}
 \end{equation}
 
 \begin{equation}
-    S_{al}(\lambda) = \frac{k \cdot A_a \cdot \Omega_c^2}{\Omega^2 \cdot \left(\Omega^2 + \Omega_c^2\right)}
-    \label{eq:FRA-lateral}
-\end{equation}
-
-\begin{equation}
-    S_{gauge/cl}(\lambda) = \frac{4 \cdot k \cdot A_v \cdot \Omega_c^2}{\left(\Omega^2 + \Omega_c^2\right) \cdot \left(\Omega^2 + \Omega_s^2\right)}
+    S_{gauge/cl}(\Omega) = \frac{A_a \Omega_2^2}{(\Omega^2 + \Omega_1^2) \left(\Omega^2 + \Omega_2^2\right)}
     \label{eq:FRA-gauge}
 \end{equation}
-where $S_{av}(\Omega)$ is the vertical alignment PSD, $S_{al}(\Omega)$ is the lateral alignment PSD, and $S_{gauge/cl}(\Omega)$ is the gauge or the superelevation PSD, all expressed in [cm$^2$ / (rad/m)]. The variable $\Omega$ is the spatial wavenumber, while $\Omega_c$ and $\Omega_s$ are the critical wavenumbers, all in $[rad/m]$. The variable $k$ is a constant, and $A_v$ and $A_a$ are the roughness coefficients related to the line grade, expressed in [cm$^2$ $\cdot$ rad /m]. Table \ref{tab:FRA-PSD-parameters} summarizes the parameters for each track class.
+
+where $S_{av/al}(\Omega)$ is the vertical or lateral alignment PSD and $S_{gauge/cl}(\Omega)$ is the gauge or the superelevation PSD. The variable $\Omega = 2\pi/\lambda$ is the spatial wavenumber in [rad/m], and $\Omega_1$ and $\Omega_2$ are the critical wavenumbers, all in $[rad/m]$. The variables $A_v$ and $A_a$ are the roughness coefficients related to the line grade, expressed in [cm$^2$ $\cdot$ rad /m], and are constans. Table \ref{tab:FRA-PSD-parameters} summarizes the parameters for each track class.
 
 \begin{table}[h!]
 \centering
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{c c c c c c c}
+\begin{tabular}{c c c c c}
 \hline
-\multirow{2}{*}{Class} & \multicolumn{2}{c}{Max velocity (km/h)} & \multicolumn{4}{c}{Parameters} \\ \cline{2-7}
- & Freight & Passengers & $A_v$ (cm$^2$ rad/m) & $A_a$ (cm$^2$ rad/m) & $\Omega_c^2$ (rad/m) & $\Omega_s^2$ (rad/m) \\
+\multirow{2}{*}{Class} & \multicolumn{4}{c}{$A$ (cm$^2$ rad/m)} \\ \cline{2-5}
+ & Gauge & Cross-level & Vertical & Lateral \\
 \hline
-1 & 16  & 24  & 1.2107 & 3.3634 & 0.6046 & 0.8245 \\
-2 & 40  & 48  & 1.0181 & 1.2107 & 0.9308 & 0.8245 \\
-3 & 64  & 97  & 0.6816 & 0.4128 & 0.8520 & 0.8245 \\
-4 & 97  & 129 & 0.5376 & 0.3027 & 1.1312 & 0.8245 \\
-5 & 129 & 145 & 0.2095 & 0.0762 & 0.8209 & 0.8245 \\
-6 & 177 & 177 & 0.0339 & 0.0339 & 0.4380 & 0.8245 \\
+1 & 0.0665 & 0.0306 & 0.1051 & 0.0665 \\
+2 & 0.0372 & 0.0213 & 0.0598 & 0.0372 \\
+3 & 0.0213 & 0.0146 & 0.0332 & 0.0213 \\
+4 & 0.0118 & 0.0098 & 0.0186 & 0.0118 \\
+5 & 0.0066 & 0.0066 & 0.0105 & 0.0066 \\
+6 & 0.0037 & 0.0045 & 0.0060 & 0.0037 \\
 \hline
-\end{tabular}%
-}
-\caption{Summary of the parameters for each track class. \cite{PIRES2021107806}}
+$\Omega_1$ (rad/m) & 0.1835 & 0.1464 & 0.1464 & 0.2062 \\
+$\Omega_2$ (rad/m) & 1.4639 & 0.8247 & 0.8247 & 1.1546 \\
+\hline
+\end{tabular}
+\caption{Summary of the FRA PSD parameters for each track class. $\Omega_1$ and $\Omega_2$ apply to all classes. \cite{GARG198458}}
 \label{tab:FRA-PSD-parameters}
 \end{table}
 
